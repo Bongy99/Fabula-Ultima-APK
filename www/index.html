@@ -57,17 +57,18 @@ const D=[6,8,10,12],K='fu-app-v2';
 const ST=[['lento','Lento','dex'],['confuso','Confuso','ins'],['furia','Furia','dex,ins'],['debole','Debole','mig'],['scosso','Scosso','wlp'],['avvelenato','Avvelenato','mig,wlp']];
 const ATT=[['dex','Destrezza'],['ins','Intuito'],['mig','Vigore'],['wlp','Volontà']];
 const EM=[['Ammirazione','Inferiorità'],['Lealtà','Sfiducia'],['Affetto','Odio']];
-const SEC=['Identità e Legami','Iniziativa e Difese','Zaino ed Equip.','Attributi e Stati','PF · PM · PI','Classi e Livelli','Abilità'];
+const SEC=['Identità e Legami','Iniziativa e Difese','Zaino ed Equip.','Attributi e Stati','PF · PM · PI','Classi e Livelli','Abilità','Poteri Zero'];
 const LISTS={
  classi:{t:'Classi',a:{n:'',l:1,b:''},f:[['n','Classe','text'],['l','Livello classe','number'],['b','Benefici e abilità di classe','area']]},
  armi:{t:'Armi (mano principale / secondaria)',a:{n:'',pr:'',d:'',t:'',m:'',q:'',desc:''},f:[['n','Nome','text'],['pr','Precisione','text'],['d','Danno','text'],['t','Tipo di danno','text'],['m','Mani / Distanza','text'],['q','Qualità','text'],['desc','Descrizione ed effetti','area']]},
  inc:{t:'Abilità e incantesimi',a:{n:'',pm:'',bs:'',dur:'',d:''},f:[['n','Nome','text'],['pm','Costo PM','text'],['bs','Bersaglio','text'],['dur','Durata','text'],['d','Effetto','area']]},
  zaino:{t:'Zaino',a:{n:'',c:'',q:''},f:[['n','Oggetto','text'],['c','Costo PI','text'],['q','Note','text']]}
 };
+const zdef=()=>({on:false,v:'std',n:6,f:0,risv:false,in:{n:'',s:'1',d:''},ef:[{n:'',d:'',w:''}]});
 const def=()=>({c:{nome:'',pron:'',ident:'',tema:'',orig:'',liv:5,px:0,fp:3,zenit:0,
  a:{dex:{b:8,c:8},ins:{b:8,c:8},mig:{b:8,c:8},wlp:{b:8,c:8}},pf:{c:0,m:0},pm:{c:0,m:0},pi:{c:6,m:6},ini:0,dif:0,mdif:0,
  st:{},bonds:Array.from({length:6},()=>({n:'',e:[0,0,0]})),classi:[],armi:[],inc:[],zaino:[],
- eq:{arm:'',m2:'',acc:'',acc2:''},note:'',obj:''},clocks:[]});
+ eq:{arm:'',m2:'',acc:'',acc2:''},note:'',obj:'',zero:zdef()},clocks:[]});
 let S={chars:[],clocks:[],cur:null,c:null},tab='home',sec=0;
 try{const j=JSON.parse(localStorage.getItem('fu-app-v3'));if(j&&j.chars)S=Object.assign(S,j);else{const o=JSON.parse(localStorage.getItem(K));if(o&&o.c){S.chars=[o.c];S.clocks=o.clocks||[]}}}catch(e){}
 S.c=S.chars[S.cur]||null;
@@ -281,31 +282,55 @@ function lCard(){const L=CAT2.lists||{},ks=Object.keys(L);if(!ks.length)return''
 const BR=/bold|black|heavy|semibold|demi/i;
 const srcOf=n=>/high/i.test(n)?'High Fantasy':/natural/i.test(n)?'Natural Fantasy':/techno/i.test(n)?'Techno Fantasy':/base/i.test(n)?'Manuale Base':n.replace(/\.pdf$/i,'').slice(0,24);
 const mrg=(a,b,s)=>{const m=new Map((a||[]).map(x=>[x.n.toLowerCase(),x]));for(const x of b){x.s=s;m.set(x.n.toLowerCase(),x)}return[...m.values()]};
+function mkZero(){
+ let mode=null,cur=null;const IN=[],EF=[];
+ const T=t=>t.str.trim();
+ const zcl=s=>s.replace(/\s+/g,' ').replace(/【\s+/g,'【').replace(/\s+】/g,'】').replace(/\s+([,.;:!?)])/g,'$1').replace(/\(\s+/g,'(').replace(/\s*’\s*/g,'’').replace(/\(\s*(?:r\s*)+\)/g,'(⚔)').trim();
+ function page(items){
+  const bys=items.filter(t=>/^[\x80-\x9f]+$/.test(t.str)).map(t=>t.y);
+  const its=items.filter(t=>!/^[\x80-\x9f]+$/.test(t.str)).filter(t=>T(t)&&t.y>40&&!/^Loris Gioielli/.test(T(t))&&!(T(t).length==1&&(t.h>11||t.x<66)&&/^[wWdD]$/.test(T(t))&&t.str.trim()!='')||false).filter(t=>t.y>40);
+  const lines=[];for(const t of its.sort((a,b)=>b.y-a.y||a.x-b.x)){const L=lines[lines.length-1];if(L&&Math.abs(L.y-t.y)<=3)L.i.push(t);else lines.push({y:t.y,i:[t]})}
+  const bm=Math.min(...lines.filter(L=>L.i.map(T).join(" ").length>25).map(L=>L.i[0].x));
+  for(const L of lines){L.i.sort((a,b)=>a.x-b.x);L.bl=bys.some(y=>Math.abs(y-L.y)<=3);const f=L.i[0],s=zcl(L.i.map(T).join(' '));
+   if(/^\d{2,3}$/.test(s))continue;
+   if(/^INNESCHI ZERO/.test(s)){mode='in';cur=null;continue}
+   if(/^EFFETTI ZERO$/.test(s)){mode='ef';cur=null;continue}
+   if(/^(TABELLE PER|OPZIONI ALTERNATIVE)/.test(s)){mode=null;cur=null;continue}
+   if(!mode)continue;
+   if(mode=='in'&&f.b&&f.x<bm+8&&L.i.length>=2&&L.i.slice(1).every(t=>t.b)&&/^(\d+\s+per\s+innesco|variabile)$/i.test(zcl(L.i.slice(1).map(T).join(' ')))){
+    const sz=zcl(L.i.slice(1).map(T).join(' '));cur={n:T(f),sez:/variabile/i.test(sz)?'Variabile':(sz.match(/\d+/)||[''])[0],d:''};IN.push(cur);continue}
+   if(mode=='ef'&&L.i.length==1&&f.b&&/^[A-ZÀ-Ú][\wà-ú’]*(\s[\wà-ú’]+)?\sZero$/.test(s)&&f.x<bm+8){cur={n:s,d:''};EF.push(cur);continue}
+   if(cur){const bul=L.bl;cur.d+=(cur.d?(bul?'\n• ':' '):(bul?'• ':''))+s}}
+ }
+ return{page,result(){return{innesco:IN.map(x=>({...x,d:x.d.replace(/-\s+/g,'')})),effetti:EF}}}}
+
 async function readPdf(f,st,idx,tot){
- const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer()),fontExtraProperties:true}).promise,P=mkParser(),fonts={};let nb=0;
+ const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer()),fontExtraProperties:true}).promise,P=mkParser(),Z=mkZero(),fonts={};let nb=0;
  for(let n=1;n<=pdf.numPages;n++){if(st)st.textContent='File '+idx+' di '+tot+' · pagina '+n+' di '+pdf.numPages+'…';
   const pg=await pdf.getPage(n),tc=await pg.getTextContent();
   const need=[...new Set(tc.items.filter(t=>t.fontName&&!(t.fontName in fonts)).map(t=>t.fontName))];
   if(need.length){try{await pg.getOperatorList()}catch(e){}
    for(const id of need){let nm='';try{const o=pg.commonObjs.get(id);nm=(o&&(o.name||o.fallbackName))||''}catch(e){}fonts[id]=nm}}
-  P.page(tc.items.filter(t=>t.str!==undefined&&t.transform).map(t=>{const b=BR.test(fonts[t.fontName]||'');if(b)nb++;return{str:t.str,x:t.transform[4],y:t.transform[5],h:Math.hypot(t.transform[2],t.transform[3]),w:t.width||0,b}}))}
- return{P,nb}}
+  const its=tc.items.filter(t=>t.str!==undefined&&t.transform).map(t=>{const b=BR.test(fonts[t.fontName]||'');if(b)nb++;return{str:t.str,x:t.transform[4],y:t.transform[5],h:Math.hypot(t.transform[2],t.transform[3]),w:t.width||0,b}});
+  P.page(its);try{Z.page(its)}catch(e){}}
+ return{P,nb,Z}}
 async function importPdf(files){
  if(typeof pdfjsLib==='undefined'){alert('Il lettore PDF è disponibile solo nell\'app installata (APK o WebApp), non in questa anteprima.');return}
  const st=document.getElementById('imps'),out=[];
  try{pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js';
   for(let i=0;i<files.length;i++){const f=files[i],s=srcOf(f.name);
-   try{const{P,nb}=await readPdf(f,st,i+1,files.length),r=P.result(),x=P.extra();
+   try{const{P,nb,Z}=await readPdf(f,st,i+1,files.length),r=P.result(),x=P.extra(),zr_=Z.result(),nz=zr_.innesco.length+zr_.effetti.length;
     const nsp=Object.values(x.spells).reduce((a,l)=>a+l.length,0),nc=Object.keys(r).filter(k=>r[k].length).length,ns=Object.values(r).reduce((a,l)=>a+l.length,0),nl_=Object.values(x.lists).reduce((a,l)=>a+l.items.length,0);
-    if(!nc&&!nsp&&!x.heroic.length&&!nl_){out.push(f.name+': nessun contenuto riconosciuto (è un manuale di Fabula Ultima nel formato originale?)');continue}
+    if(!nc&&!nsp&&!x.heroic.length&&!nl_&&!nz){out.push(f.name+': nessun contenuto riconosciuto (è un manuale di Fabula Ultima nel formato originale?)');continue}
     if(nc){Object.assign(CAT,r);localStorage.setItem(CK,JSON.stringify(CAT))}
     CAT2.spells=CAT2.spells||{};for(const k in x.spells)CAT2.spells[k]=mrg(CAT2.spells[k],x.spells[k],s);
     if(x.heroic.length)CAT2.heroic=mrg(CAT2.heroic,x.heroic,s);
     if(x.arcana.length)CAT2.arcana=mrg(CAT2.arcana,x.arcana,s);
     if(x.infusioni.length)CAT2.infusioni=mrg(CAT2.infusioni,x.infusioni,s);
     CAT2.lists=CAT2.lists||{};for(const k in x.lists){const o=CAT2.lists[k];CAT2.lists[k]={t:x.lists[k].t,lab:x.lists[k].lab,items:mrg(o&&o.items,x.lists[k].items,s)}}
+    if(nz){CAT2.zero=CAT2.zero||{};CAT2.zero.innesco=mrg(CAT2.zero.innesco,zr_.innesco,s);CAT2.zero.effetti=mrg(CAT2.zero.effetti,zr_.effetti,s)}
     CAT2.v=3;localStorage.setItem('fu-cat2-v1',JSON.stringify(CAT2));
-    out.push(s+': '+nc+' classi ('+ns+' abilità), '+nsp+' incantesimi, '+x.heroic.length+' abilità eroiche, '+x.arcana.length+' Arcana, '+x.infusioni.length+' infusioni, '+nl_+' voci di liste'+(nb?'':' — ATTENZIONE: grassetto non rilevato, alcune liste potrebbero mancare'))}
+    out.push(s+': '+nc+' classi ('+ns+' abilità), '+nsp+' incantesimi, '+x.heroic.length+' abilità eroiche, '+x.arcana.length+' Arcana, '+x.infusioni.length+' infusioni, '+nl_+' voci di liste'+(nz?', '+zr_.innesco.length+' inneschi e '+zr_.effetti.length+' effetti zero':'')+(nb?'':' — ATTENZIONE: grassetto non rilevato, alcune liste potrebbero mancare'))}
    catch(e){out.push(f.name+': errore nella lettura ('+(e&&e.message||e)+')')}}
   alert(out.join('\n'))}
  catch(x){alert('Errore nella lettura del PDF: '+(x&&x.message||x))}
@@ -318,6 +343,29 @@ function catCard(){const k=Object.keys(CAT),n=k.reduce((a,x)=>a+CAT[x].length,0)
 document.addEventListener('change',e=>{if(e.target.id=='spc'){spSel=e.target.value;render();return}if(e.target.id=='lsc'){lsSel=e.target.value;render();return}if(e.target.id=='pdf'&&e.target.files.length)importPdf([...e.target.files])});
 document.addEventListener('input',e=>{if(e.target.id=='flt'){FLT=e.target.value.trim().toLowerCase();document.querySelectorAll('.mw[data-n]').forEach(r=>{r.style.display=!FLT||r.dataset.n.includes(FLT)?'':'none'})}});
 function listHtml(k){const L=LISTS[k];return `<div class="card"><h2>${L.t}</h2>`+S.c[k].map((it,i)=>`<div class="item"><div class="g2">${L.f.map(([p,l,t])=>k=='classi'&&p=='n'&&Object.keys(CAT).length?clsSel(i,it):t=='area'?T(`c.${k}.${i}.${p}`,l):I(`c.${k}.${i}.${p}`,l,t)).join('')}</div>${k=='classi'?skHtml(i):''}${k=='inc'&&!it.d&&spFind(it.n)?`<details><summary class="mut">Descrizione dal manuale</summary><p>${nl(spFind(it.n).d)}</p></details>`:''}<button class="x" data-act="del" data-k="${k}" data-i="${i}">Rimuovi</button></div>`).join('')+`<button class="o" data-act="add" data-k="${k}">+ Aggiungi</button></div>`}
+
+const zr=()=>{const c=S.c;if(!c.zero)c.zero=zdef();const z=c.zero;if(!z.in)z.in={n:'',s:'1',d:''};if(!Array.isArray(z.ef)||!z.ef.length)z.ef=[{n:'',d:'',w:''}];z.v=z.v||'std';z.n=z.n||6;z.f=Math.min(z.f||0,z.n);return z};
+const zcat=()=>(CAT2.zero||{innesco:[],effetti:[]});
+function zClock(z){let sv='';for(let j=0;j<z.n;j++){const a=-Math.PI/2+2*Math.PI*(j+.5)/z.n;sv+=`<path d="${arc(j,z.n)}" fill="${j<z.f?'#d4a017':'var(--empty)'}" stroke="var(--ink)" stroke-width="2" data-act="zseg" data-j="${j}"/><text x="${100+60*Math.cos(a)}" y="${100+60*Math.sin(a)+4}" text-anchor="middle" font-size="11" fill="var(--ink)" pointer-events="none">${j+1}</text>`}return `<svg class="cl" viewBox="0 0 200 200">${sv}</svg>`}
+function zeroSec(){const z=zr(),cz=zcat(),oth=S.chars.filter(c=>c!==S.c&&c.zero&&c.zero.on);
+ const dupI=z.in.n&&oth.some(c=>c.zero.in&&c.zero.in.n&&c.zero.in.n.toLowerCase()==z.in.n.toLowerCase()),dupE=z.ef.filter(e=>e.n&&oth.some(c=>(c.zero.ef||[]).some(x=>x.n&&x.n.toLowerCase()==e.n.toLowerCase())));
+ let o=`<div class="card"><h2>Poteri Zero (regola opzionale)</h2><p class="mut">Un Orologio Zero che si riempie durante i conflitti e, quando è pieno, permette di scatenare l’effetto zero. Puoi sceglierli dal catalogo dei manuali importati (Atlante High Fantasy) oppure crearne uno tuo a mano.</p><label class="pill"><input type="checkbox" data-p="c.zero.on" data-rc ${z.on?"checked":""}> Questo personaggio usa i Poteri Zero</label></div>`;
+ if(!z.on)return o;
+ o+=`<div class="card"><h2>Orologio Zero</h2><div class="row"><div style="flex:1"><label>Variante</label><select id="zv"><option value="std" ${z.v=='std'?'selected':''}>Standard (un potere per personaggio)</option><option value="risv" ${z.v=='risv'?'selected':''}>Potere risvegliato</option><option value="comb" ${z.v=='comb'?'selected':''}>Poteri combinati</option></select></div><div><label>Sezioni</label><div class="row"><button class="o" data-act="zsec" data-d="-1">−</button><b>${z.n}</b><button class="o" data-act="zsec" data-d="1">+</button></div></div></div>
+ ${z.v=='risv'?`<label class="pill"><input type="checkbox" data-p="c.zero.risv" data-rc ${z.risv?'checked':''}> Potere risvegliato</label>`:''}
+ ${zClock(z)}<div style="text-align:center"><b>${z.f}/${z.n}</b>${z.f>=z.n?' <span class="crisi">Pieno!</span>':''}${z.v=='risv'&&!z.risv?' <span class="mut">(potere non ancora risvegliato)</span>':''}</div>
+ <p class="mut" style="text-align:center">Tocca uno spicchio per impostare il riempimento.</p>
+ <div class="row" style="justify-content:center"><button class="o" data-act="zadd" data-d="1">+1 Punto Fabula speso (Tratto/Legame)</button><button class="o" data-act="zadd" data-d="1">+1 PV persi</button></div>
+ <div class="row" style="justify-content:center;margin-top:6px"><button class="o" data-act="zinn">+ Innesco${/^\d+$/.test(z.in.s)?' ('+z.in.s+')':''}</button><button class="o" data-act="zadd" data-d="-1">−1</button><button class="x" data-act="zclr">Svuota (fine scena)</button></div></div>`;
+ o+=`<div class="card"><h2>Innesco zero</h2>${cz.innesco.length?`<div><label>Dal catalogo</label><select id="zin"><option value="">— scegli —</option>${cz.innesco.map((x,i)=>`<option value="${i}" ${x.n==z.in.n?'selected':''}>${esc(x.n)}</option>`).join('')}</select></div>`:''}
+ <div class="g2">${I('c.zero.in.n','Nome innesco')}${I('c.zero.in.s','Sezioni riempite per innesco')}</div>${T('c.zero.in.d','Quando si attiva')}${dupI?'<p class="crisi">⚠ Un altro personaggio ha già lo stesso innesco: nel gruppo non dovrebbero ripetersi.</p>':''}</div>`;
+ o+=`<div class="card"><h2>${z.v=='comb'?'Effetti zero (uno per ogni altro PG)':'Effetto zero'}</h2>${z.ef.map((e,i)=>`<div class="item">${cz.effetti.length?`<div><label>Dal catalogo</label><select class="zef" data-i="${i}"><option value="">— scegli —</option>${cz.effetti.map((x,j)=>`<option value="${j}" ${x.n==e.n?'selected':''}>${esc(x.n)}</option>`).join('')}</select></div>`:''}
+ <div class="g2">${I(`c.zero.ef.${i}.n`,'Nome effetto')}${z.v=='comb'?I(`c.zero.ef.${i}.w`,'Condiviso con'):''}</div>${T(`c.zero.ef.${i}.d`,'Descrizione ed effetti')}
+ <div class="row"><button data-act="zfire" data-i="${i}" ${z.f>=z.n&&(z.v!='risv'||z.risv)?'':'disabled'}>⚡ Scatena${e.n?' '+esc(e.n):''}</button>${z.ef.length>1?`<button class="x" data-act="zefdel" data-i="${i}">Rimuovi</button>`:''}</div></div>`).join('')}
+ ${dupE.length?`<p class="crisi">⚠ Un altro personaggio ha già lo stesso effetto (${dupE.map(e=>esc(e.n)).join(', ')}).</p>`:''}<button class="o" data-act="zefadd">+ Aggiungi effetto</button></div>`;
+ return o}
+function zRiep(){const c=S.c,z=c.zero;if(!z||!z.on)return'';const e=(z.ef||[]).filter(x=>x.n||x.d);
+ return `<h3>Potere Zero</h3><p><b>Orologio Zero:</b> ${z.f||0}/${z.n||6}${z.v=='risv'?(z.risv?' · risvegliato':' · non risvegliato'):''}</p>${z.in&&(z.in.n||z.in.d)?`<div class="mw"><b class="wn">Innesco: ${esc(z.in.n)}</b>${z.in.s?' · '+esc(z.in.s)+' sezioni':''}${z.in.d?`<p>${nl(z.in.d)}</p>`:''}</div>`:''}${e.map(x=>`<div class="mw"><b class="wn">${esc(x.n)}</b>${x.w?' · con '+esc(x.w):''}${x.d?`<p>${nl(x.d)}</p>`:''}</div>`).join('')}`}
 const SECS=[
 ()=>`<div class="card"><h2>Personaggio</h2><div class="g">${I('c.nome','Nome')}${I('c.pron','Pronomi')}</div></div><div class="card"><h2>Tratti</h2><div class="g">${I('c.ident','Identità')}${I('c.tema','Tema')}${I('c.orig','Origine')}</div></div><div class="card"><h2>Legami</h2>${S.c.bonds.map((b,i)=>`<div class="item"><div class="g2">${I(`c.bonds.${i}.n`,'Nome del legame')}${EM.map((e,j)=>`<div><label>${e[0]} / ${e[1]}</label><select data-p="c.bonds.${i}.e.${j}" data-n><option value="0" ${b.e[j]==0?'selected':''}>—</option><option value="1" ${b.e[j]==1?'selected':''}>${e[0]}</option><option value="2" ${b.e[j]==2?'selected':''}>${e[1]}</option></select></div>`).join('')}<div><label>Forza</label><div class="big" id="bf${i}"></div></div></div></div>`).join('')}</div>`,
 ()=>`<div class="card"><h2>Iniziativa e Difese</h2><div class="g">${one('ini','Iniziativa','modificatore')}${one('dif','Difesa','di solito Destrezza')}${one('mdif','Difesa Magica','di solito Intuito')}</div></div>`,
@@ -325,7 +373,8 @@ const SECS=[
 ()=>`<div class="card"><h2>Attributi</h2><div class="g">${ATT.map(([k,n])=>`<div class="stat"><label>${n}</label><div class="row" style="justify-content:center"><div><div class="hint">Base</div><select data-p="c.a.${k}.b" data-n data-rc>${dieOpt(S.c.a[k].b)}</select></div><div><div class="hint">Attuale</div><select data-p="c.a.${k}.c" data-n>${dieOpt(S.c.a[k].c)}</select></div></div></div>`).join('')}</div></div><div class="card"><h2>Effetti di Stato</h2><p class="mut">Attivando uno stato l'attributo corrispondente scende di una taglia; puoi comunque correggere a mano il dado attuale.</p>${ST.map(([k,n])=>`<label class="pill"><input type="checkbox" data-p="c.st.${k}" data-rc ${S.c.st[k]?'checked':''}> ${n}</label>`).join('')}</div>`,
 ()=>`<div class="card"><h2>Punti Ferita · Mente · Inventario</h2><div class="g">${res('pf','Punti Ferita')}${res('pm','Punti Mente')}${res('pi','Punti Inventario')}</div></div>`,
 ()=>`<div class="card"><h2>Livello</h2><div class="g">${I('c.liv','Livello personaggio','number')}${I('c.px','Punti Esperienza','number')}</div></div>${catCard()}${listHtml('classi')}`,
-()=>`${fltCard()}${spCard()}${xCard('heroic','Abilità eroiche','Requisiti')}${xCard('arcana','Arcana (Arcanista)','Domini')}${xCard('infusioni','Infusioni (Artefice)','Livello')}${lCard()}${listHtml('inc')}<div class="card"><h2>Obiettivi e note</h2><div class="g2">${T('c.obj','Obiettivi e ideali')}${T('c.note','Note')}</div></div><div class="card"><button class="x" data-act="reset">Azzera questa scheda</button></div>`];
+()=>`${fltCard()}${spCard()}${xCard('heroic','Abilità eroiche','Requisiti')}${xCard('arcana','Arcana (Arcanista)','Domini')}${xCard('infusioni','Infusioni (Artefice)','Livello')}${lCard()}${listHtml('inc')}<div class="card"><h2>Obiettivi e note</h2><div class="g2">${T('c.obj','Obiettivi e ideali')}${T('c.note','Note')}</div></div><div class="card"><button class="x" data-act="reset">Azzera questa scheda</button></div>`,
+()=>zeroSec()];
 function arc(i,n){const p=a=>[100+90*Math.cos(a),100+90*Math.sin(a)],a0=-Math.PI/2+2*Math.PI*i/n,a1=-Math.PI/2+2*Math.PI*(i+1)/n,[x,y]=p(a0),[u,v]=p(a1);return `M100 100L${x} ${y}A90 90 0 0 1 ${u} ${v}Z`}
 function clocks(){return `<div class="card"><div class="row"><button data-act="newclock">+ Nuovo clock</button><span class="mut">Tocca uno spicchio per riempire fino a lì; toccalo di nuovo per svuotarlo. I clock sono condivisi da tutti i personaggi.</span></div></div><div class="clocks">`+S.clocks.map((k,i)=>{
  let sv='';for(let j=0;j<k.n;j++){const a=-Math.PI/2+2*Math.PI*(j+.5)/k.n;sv+=`<path d="${arc(j,k.n)}" fill="${j<k.filled?k.col:'var(--empty)'}" stroke="var(--ink)" stroke-width="2" data-act="seg" data-i="${i}" data-j="${j}"/><text x="${100+60*Math.cos(a)}" y="${100+60*Math.sin(a)+4}" text-anchor="middle" font-size="11" fill="var(--ink)" pointer-events="none">${j+1}</text>`}
@@ -346,7 +395,7 @@ function riep(){const c=S.c,box=(l,v,i)=>`<div class="mb"><span>${l}</span><b>${
  <h3>Difese</h3><div class="mg">${box('Difesa',c.dif)}${box('Difesa Magica',c.mdif)}${box('Iniziativa',c.ini>0?'+'+c.ini:c.ini)}</div>
  <h3>Armi</h3>${arm.map(w=>`<div class="mw"><b class="wn">${esc(w.n)}</b> ${w.pr?'【'+esc(w.pr)+'】 ':''}${w.d?'【'+esc(w.d)+'】 ':''}${esc([w.t,w.m].filter(Boolean).join(', '))}${w.q?`<div><i>${esc(w.q)}</i></div>`:''}${w.desc?`<p>${nl(w.desc)}</p>`:''}</div>`).join('')||'<p class="mut">Nessuna arma.</p>'}
  ${(()=>{const o=[];c.classi.forEach(x=>{const L=catOf(x.n);if(L&&x.sk)L.forEach(s=>{if(x.sk[s.n]>0)o.push([x.n,s,x.sk[s.n]])})});return o.length?'<h3>Abilità di classe</h3>'+o.map(([n,s,v])=>`<div class="mw"><b class="wn">${esc(s.n)}</b> (${esc(n)}) · LA ${v}/${s.max}<p>${nl(s.d)}</p></div>`).join(''):''})()}${(S.c.eroiche||[]).length?'<h3>Abilità eroiche</h3>'+S.c.eroiche.map(n=>{const h=hFind(n)||{};return `<div class="mw"><b class="wn">${esc(n)}</b>${h.r?' · '+esc(h.r):''}${h.d?`<p>${nl(h.d)}</p>`:''}</div>`}).join(''):''}${Object.keys(S.c.sel||{}).map(k=>{const L=S.c.sel[k]||[],t=selT(k);return L.length?`<h3>${t}</h3>`+L.map(n=>{const h=xs(k).find(x=>x.n==n)||{};return `<div class="mw"><b class="wn">${esc(n)}</b>${h.r?' · '+esc(h.r):''}${h.d?`<p>${nl(h.d)}</p>`:''}</div>`}).join(''):''}).join('')}<h3>Abilità e incantesimi</h3>${ab.map(w=>`<div class="mw"><b class="wn">${esc(w.n)}</b> ${w.pm?'【'+esc(w.pm)+' PM】 ':''}${esc([w.bs,w.dur].filter(Boolean).join(' · '))}${(w.d||(spFind(w.n)||{}).d)?`<p>${nl(w.d||spFind(w.n).d)}</p>`:''}</div>`).join('')||'<p class="mut">Nessuna abilità.</p>'}
- ${cl.some(x=>x.b)?'<h3>Benefici di classe</h3>'+cl.filter(x=>x.b).map(x=>`<div class="mw"><b class="wn">${esc(x.n)}</b> (liv. ${x.l})<p>${nl(x.b)}</p></div>`).join(''):''}</div>`}
+ ${zRiep()}${cl.some(x=>x.b)?'<h3>Benefici di classe</h3>'+cl.filter(x=>x.b).map(x=>`<div class="mw"><b class="wn">${esc(x.n)}</b> (liv. ${x.l})<p>${nl(x.b)}</p></div>`).join(''):''}</div>`}
 function doImport(rep){const el=document.getElementById('bk');try{const j=JSON.parse(el.value.trim());if(j&&j.eq&&!j.chars){alert('Questo è un codice di equipaggiamento: importalo nella sezione “Equipaggiamento condiviso”.');return false}if(!j||!Array.isArray(j.chars))throw 0;
  const ch=j.chars.map(c=>Object.assign(JSON.parse(JSON.stringify(def().c)),c));
  if(rep){if(!confirm('Sostituire tutti i personaggi e i clock attuali?'))return false;S.chars=ch;S.clocks=j.clocks||[];S.cur=null;S.c=null}
@@ -376,8 +425,22 @@ document.addEventListener('input',e=>{const t=e.target,p=t.dataset.p;if(!p)retur
  if(p=='c.fp'){document.querySelectorAll('input[data-p="c.fp"]').forEach(x=>{if(x!==t)x.value=t.value})}
  if(t.dataset.rc!==undefined){recompute();render();return}derive();save()});
 document.addEventListener('change',e=>{if(e.target.id=='eqc'){EQC=+e.target.value;EQS.clear();render()}});
+
+document.addEventListener('change',e=>{const t=e.target,z=S.c&&S.c.zero;if(!z)return;
+ if(t.id=='zv'){z.v=t.value;if(t.value=='comb'&&z.n==6)z.n=4;else if(t.value!='comb'&&z.n==4)z.n=6;z.f=Math.min(z.f,z.n);render();return}
+ if(t.id=='zin'){const x=zcat().innesco[+t.value];if(x){z.in.n=x.n;z.in.s=x.sez;z.in.d=x.d}render();return}
+ if(t.classList.contains('zef')){const x=zcat().effetti[+t.value],i=+t.dataset.i;if(x){z.ef[i].n=x.n;z.ef[i].d=x.d}render()}});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t)return;e.preventDefault();const a=t.dataset.act,i=+t.dataset.i,d=+t.dataset.d,k=S.clocks[i];
  const bk=document.getElementById('bk'),dump=()=>{const sel=S.chars.filter((c,j)=>!XN.has(j));return JSON.stringify({fu:1,chars:sel,clocks:XC?S.clocks:[]})};
+
+ if(a=='zseg'){const z=zr(),j=+t.dataset.j;z.f=z.f==j+1?j:j+1;render();return}
+ if(a=='zadd'){const z=zr();z.f=Math.min(z.n,Math.max(0,z.f+d));render();return}
+ if(a=='zinn'){const z=zr();let n=parseInt(z.in.s);if(!(n>0)){n=parseInt(prompt('Quante sezioni riempire?','1'))||0}z.f=Math.min(z.n,z.f+n);render();return}
+ if(a=='zclr'){zr().f=0;render();return}
+ if(a=='zsec'){const z=zr();z.n=Math.min(12,Math.max(2,z.n+d));z.f=Math.min(z.f,z.n);render();return}
+ if(a=='zefadd'){zr().ef.push({n:'',d:'',w:''});render();return}
+ if(a=='zefdel'){zr().ef.splice(i,1);render();return}
+ if(a=='zfire'){const z=zr();if(z.f<z.n)return;z.f=0;alert('Effetto zero scatenato: '+(z.ef[i].n||'senza nome')+'. L’Orologio Zero è stato svuotato.');render();return}
  if(a=='xsel'){XN.has(i)?XN.delete(i):XN.add(i);render();return}
  if(a=='xall'){XN.clear();render();return}
  if(a=='xnone'){S.chars.forEach((c,j)=>XN.add(j));render();return}
